@@ -1,4 +1,9 @@
-import { IBuyer, TPayment } from "../../types/index.ts";
+import { IBuyer, TPayment } from "../../types";
+
+type ValidationResult = {
+  valid: boolean;
+  errors: Partial<Record<keyof IBuyer, string>>;
+};
 
 export default class BuyerModel {
   private _payment: TPayment | null = null;
@@ -6,34 +11,11 @@ export default class BuyerModel {
   private _email = "";
   private _phone = "";
 
-  constructor(initial?: Partial<IBuyer>) {
-    if (initial?.payment) this._payment = initial.payment;
-    if (initial?.address) this._address = initial.address;
-    if (initial?.email) this._email = initial.email;
-    if (initial?.phone) this._phone = initial.phone;
-  }
-
   setData(data: Partial<IBuyer>): void {
-    if (data.payment) this._payment = data.payment;
+    if (data.payment !== undefined) this._payment = data.payment;
     if (data.address !== undefined) this._address = data.address;
     if (data.email !== undefined) this._email = data.email;
     if (data.phone !== undefined) this._phone = data.phone;
-  }
-
-  setPayment(v: TPayment): void {
-    this._payment = v;
-  }
-
-  setAddress(v: string): void {
-    this._address = v;
-  }
-
-  setEmail(v: string): void {
-    this._email = v;
-  }
-
-  setPhone(v: string): void {
-    this._phone = v;
   }
 
   getData(): IBuyer {
@@ -52,11 +34,8 @@ export default class BuyerModel {
     this._phone = "";
   }
 
-  validate(): {
-    valid: boolean;
-    errors: Partial<Record<keyof IBuyer, string>>;
-  } {
-    const errors: Partial<Record<keyof IBuyer, string>> = {};
+  validateOrder(): ValidationResult {
+    const errors: ValidationResult["errors"] = {};
 
     if (!this._payment) {
       errors.payment = "Выберите способ оплаты";
@@ -65,6 +44,15 @@ export default class BuyerModel {
     if (!this._address.trim()) {
       errors.address = "Введите адрес доставки";
     }
+
+    return {
+      valid: Object.keys(errors).length === 0,
+      errors,
+    };
+  }
+
+  validateContacts(): ValidationResult {
+    const errors: ValidationResult["errors"] = {};
 
     if (!this._email.trim()) {
       errors.email = "Введите email";

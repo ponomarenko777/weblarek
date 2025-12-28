@@ -1,5 +1,3 @@
-import { CardView, CardViewData } from "./CardView";
-
 export class CatalogView {
   private container: HTMLElement;
 
@@ -11,11 +9,8 @@ export class CatalogView {
     this.container = container;
   }
 
-  render(items: CardViewData[]) {
+  render(cards: HTMLElement[]): void {
     this.container.innerHTML = "";
-    items.forEach((item) => {
-      const card = new CardView(item);
-      this.container.appendChild(card.getElement());
-    });
+    cards.forEach((card) => this.container.append(card));
   }
 }

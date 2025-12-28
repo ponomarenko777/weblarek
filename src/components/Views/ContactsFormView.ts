@@ -21,50 +21,40 @@ export class ContactsFormView {
     this.errorsEl = this.element.querySelector(".form__errors")!;
     this.submitBtn = this.element.querySelector('button[type="submit"]')!;
 
-    this.emailInput.addEventListener("input", () => this.updateState());
-    this.phoneInput.addEventListener("input", () => this.updateState());
+    this.emailInput.addEventListener("input", () => {
+      events.emit("contacts:change", {
+        field: "email",
+        value: this.emailInput.value.trim(),
+      });
+    });
+
+    this.phoneInput.addEventListener("input", () => {
+      events.emit("contacts:change", {
+        field: "phone",
+        value: this.phoneInput.value.trim(),
+      });
+    });
 
     this.element.addEventListener("submit", (e) => {
       e.preventDefault();
-      const { valid } = this.validate();
-      if (!valid) return;
-
-      const data: ContactsData = {
+      events.emit<ContactsData>("order:confirm", {
         email: this.emailInput.value.trim(),
         phone: this.phoneInput.value.trim(),
-      };
-
-      events.emit<ContactsData>("order:confirm", data);
+      });
     });
-
-    this.updateState();
   }
+
+  /* ===== ПУБЛИЧНЫЙ API ДЛЯ PRESENTER ===== */
 
   getElement(): HTMLFormElement {
     return this.element;
   }
 
-  private validate() {
-    const email = this.emailInput.value.trim();
-    const phone = this.phoneInput.value.trim();
-
-    const emailOk = /\S+@\S+\.\S+/.test(email);
-    const digits = phone.replace(/\D/g, "");
-    const phoneOk = digits.length >= 10;
-
-    const messages: string[] = [];
-    if (!emailOk) messages.push("Неверный email");
-    if (!phoneOk) messages.push("Неверный телефон");
-
-    return {
-      valid: emailOk && phoneOk,
-      messages,
-    };
+  setErrors(errors: string[]): void {
+    this.errorsEl.textContent = errors.join(", ");
   }
 
-  private updateState() {
-    const { valid, messages } = this.validate();
-    this.submitBtn.disabled = !valid;
-    this.errorsEl.textContent = valid ? "" : messages.join(", ");
+  setSubmitEnabled(enabled: boolean): void {
+    this.submitBtn.disabled = !enabled;
   }
 }

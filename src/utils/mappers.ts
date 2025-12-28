@@ -1,6 +1,6 @@
 import { IProduct } from "../types";
-import { CardViewData } from "../components/Views/CardView";
-import { CartItemData } from "../components/Views/CartView";
+import { CardViewData } from "../components/Views/BaseCardView";
+import { CartItemData } from "../components/Views/CartItemData";
 import { categoryMap } from "./constants";
 
 export function normalizeCategory(raw: string): string {
@@ -11,7 +11,7 @@ export function toCardViewData(products: IProduct[]): CardViewData[] {
   return products.map((p) => ({
     id: p.id,
     title: p.title,
-    price: p.price ?? null,
+    price: p.price,
     category: normalizeCategory(p.category),
     image: p.image,
   }));

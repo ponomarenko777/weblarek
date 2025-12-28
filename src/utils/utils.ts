@@ -1,5 +1,3 @@
-import { API_ORIGIN } from "./constants";
-
 export function pascalToKebab(value: string): string {
   return value.replace(/([a-z0–9])([A-Z])/g, "$1-$2").toLowerCase();
 }
@@ -144,29 +142,10 @@ export function createElement<T extends HTMLElement>(
   }
   return element;
 }
+import { CDN_URL } from "./constants";
 
 export function resolveImagePath(path: string): string {
-  if (!path) return "";
-
-  if (/^https?:\/\//.test(path)) {
-    return path
-      .replace("/api/weblarek/", "/content/weblarek/")
-      .replace(/\.svg(\?.*)?$/, ".png$1");
-  }
-
-  if (path.startsWith("/content/weblarek/")) {
-    return `${API_ORIGIN.replace(/\/$/, "")}${path}`;
-  }
-
-  if (path.startsWith("/api/weblarek/")) {
-    const file = path
-      .replace("/api/weblarek/", "")
-      .replace(/\.svg(\?.*)?$/, ".png$1");
-    return `${API_ORIGIN.replace(/\/$/, "")}/content/weblarek/${file}`;
-  }
-
-  const file = path.replace(/^\//, "").replace(/\.svg(\?.*)?$/, ".png$1");
-  return `${API_ORIGIN.replace(/\/$/, "")}/content/weblarek/${file}`;
+  return `${CDN_URL}/${path.replace(/^\//, "")}`;
 }
 
 export enum EventNames {

@@ -3,19 +3,22 @@ import { Communication } from "../Models/Communication";
 import ProductCatalogModel from "../Models/ProductCatalogModel";
 import CartModel from "../Models/CartModel";
 import BuyerModel from "../Models/BuyerModel";
+
 import { ModalView } from "../Views/ModalView";
-import { ProductPreviewView } from "../Views/ProductPreviewView";
 import { CatalogView } from "../Views/CatalogView";
 import { CartView } from "../Views/CartView";
+import { PreviewCardView } from "../Views/PreviewCardView";
+import { BasketCardView } from "../Views/BasketCardView";
+import { CatalogCardView } from "../Views/CatalogCardView";
 import { OrderFormView } from "../Views/OrderFormView";
 import { ContactsFormView } from "../Views/ContactsFormView";
 import { SuccessView } from "../Views/SuccessView";
-import { API_URL, categoryMap } from "../../utils/constants";
-import { IProduct, OrderNextPayload } from "../../types";
+import { HeaderView } from "../Views/HeaderView";
+
+import { API_URL } from "../../utils/constants";
+import { IProduct } from "../../types";
 import { events } from "../base/Events";
-import { BasketCounterView } from "../Views/BasketCounterView";
 import { EventNames } from "../../utils/utils";
-import { toCardViewData, toCartItemData } from "../../utils/mappers.ts";
 
 export class AppPresenter {
   private catalog = new ProductCatalogModel();
@@ -28,88 +31,114 @@ export class AppPresenter {
   private catalogView = new CatalogView(".gallery");
   private cartView = new CartView();
   private modal = new ModalView("#modal-container");
+  private headerView = new HeaderView(events);
 
-  private normalizeCategory(raw: string): string {
-    return categoryMap[raw]?.mod || "other";
-  }
+  private previewCardView = new PreviewCardView();
+  private orderFormView = new OrderFormView();
+  private contactsFormView = new ContactsFormView();
+  private successView = new SuccessView();
 
-  public init() {
+  private previewProductId: string | null = null;
+
+  public init(): void {
     this.loadProducts();
     this.initEvents();
-    this.updateBasketCounter();
+    this.headerView.setCounter(this.cart.getCount());
   }
 
-  private async loadProducts() {
+  private async loadProducts(): Promise<void> {
     try {
-      const productlist = await this.communication.getProductList();
-      this.catalog.setItems(productlist);
-      this.catalogView.render(toCardViewData(productlist));
+      const products = await this.communication.getProductList();
+      this.catalog.setItems(products);
+      this.renderCatalog();
     } catch (err) {
       console.error("Ошибка загрузки каталога:", err);
     }
   }
 
-  private initEvents() {
+  private initEvents(): void {
+    events.on("cart:changed", () => {
+      this.headerView.setCounter(this.cart.getCount());
+
+      if (this.previewProductId) {
+        const product = this.catalog.getById(this.previewProductId);
+        if (product) {
+          this.previewCardView.render({
+            ...product,
+            inCart: this.cart.has(product.id),
+          });
+        }
+      }
+    });
+
     events.on<{ id: string }>("card:select", ({ id }) => {
       const product = this.catalog.getById(id);
       if (!product) return;
 
-      const normalizedProduct = {
-        ...product,
-        category: this.normalizeCategory(product.category),
-      };
+      this.previewProductId = product.id;
 
-      const previewView = new ProductPreviewView();
-      previewView.setCartChecker((pid) => this.cart.has(pid));
-      const inCart = this.cart.has(product.id);
-      this.modal.open(previewView.render(normalizedProduct, inCart));
+      this.modal.open(
+        this.previewCardView.render({
+          ...product,
+          inCart: this.cart.has(product.id),
+        })
+      );
     });
 
-    const basketButton =
-      document.querySelector<HTMLButtonElement>(".header__basket");
-    if (basketButton) {
-      basketButton.addEventListener("click", () => {
-        this.modal.open(this.cartView.getElement());
-      });
-    }
+    events.on("basket:open", () => {
+      this.previewProductId = null;
+      this.modal.open(this.cartView.getElement());
+    });
 
     events.on<IProduct>("cart:add", (product) => {
       this.cart.add(product);
-      this.cartView.render(toCartItemData(this.cart.getItems()));
-      this.updateBasketCounter();
-      events.emit("cart:changed");
-    });
-
-    events.on<{ index: number }>("cart:remove", ({ index }) => {
-      const items = this.cart.getItems();
-      items.splice(index, 1);
-
-      this.cart.clear();
-      items.forEach((item) => this.cart.add(item));
-
-      this.cartView.render(toCartItemData(this.cart.getItems()));
-      this.updateBasketCounter();
+      this.renderCart();
       events.emit("cart:changed");
     });
 
     events.on<{ id: string }>("cart:remove-by-id", ({ id }) => {
-      this.cart.remove({ id } as any);
-      this.cartView.render(toCartItemData(this.cart.getItems()));
-      this.updateBasketCounter();
+      this.cart.remove(id);
+      this.renderCart();
       events.emit("cart:changed");
     });
 
     events.on("cart:order", () => {
-      const orderForm = new OrderFormView(this.buyer.getData());
-      this.modal.open(orderForm.getElement());
+      this.previewProductId = null;
+      this.modal.open(this.orderFormView.getElement());
     });
 
-    events.on<OrderNextPayload>(
-      EventNames.OrderNext,
-      ({ payment, address }) => {
-        this.buyer.setData({ payment, address });
-        const contactsForm = new ContactsFormView();
-        this.modal.open(contactsForm.getElement());
+    events.on<{ field: "payment" | "address"; value: string }>(
+      "order:change",
+      ({ field, value }) => {
+        this.buyer.setData({ [field]: value });
+
+        const result = this.buyer.validateOrder();
+        const messages = Object.values(result.errors).filter(
+          (msg): msg is string => Boolean(msg)
+        );
+
+        this.orderFormView.setErrors(messages);
+        this.orderFormView.setSubmitEnabled(result.valid);
+        this.orderFormView.setPayment(this.buyer.getData().payment);
+      }
+    );
+
+    events.on(EventNames.OrderNext, () => {
+      this.modal.open(this.contactsFormView.getElement());
+    });
+
+    events.on<{ field: "email" | "phone"; value: string }>(
+      "contacts:change",
+      ({ field, value }) => {
+        this.buyer.setData({ [field]: value });
+
+        const result = this.buyer.validateContacts();
+        const messages = Object.values(result.errors).filter(
+          (msg): msg is string => Boolean(msg)
+        );
+
+        this.contactsFormView.setErrors(messages);
+        this.contactsFormView.setSubmitEnabled(result.valid);
       }
     );
 
@@ -125,15 +154,13 @@ export class AppPresenter {
         };
 
         try {
-          const result: { total: number } = await this.communication.sendOrder(
-            order
-          );
-          const success = new SuccessView();
-          this.modal.open(success.render(result.total));
+          const result = await this.communication.sendOrder(order);
+
+          this.modal.open(this.successView.render(result.total));
 
           this.cart.clear();
-          this.cartView.render([]);
-          this.updateBasketCounter();
+          this.renderCart();
+          events.emit("cart:changed");
         } catch (err) {
           console.error("Ошибка при заказе:", err);
         }
@@ -145,8 +172,36 @@ export class AppPresenter {
     });
   }
 
-  private basketCounter = new BasketCounterView();
-  private updateBasketCounter() {
-    this.basketCounter.update(this.cart.getCount());
+  private renderCatalog(): void {
+    const cards = this.catalog.getItems().map((product) => {
+      const card = new CatalogCardView({
+        id: product.id,
+        title: product.title,
+        price: product.price,
+        category: product.category,
+        image: product.image,
+      });
+
+      return card.getElement();
+    });
+
+    this.catalogView.render(cards);
+  }
+
+  private renderCart(): void {
+    const cards = this.cart.getItems().map((item, index) => {
+      const card = new BasketCardView({
+        id: item.id,
+        title: item.title,
+        price: item.price ?? 0,
+      });
+
+      card.getElement().querySelector(".basket__item-index")!.textContent =
+        String(index + 1);
+
+      return card.getElement();
+    });
+
+    this.cartView.render(cards, this.cart.getTotal());
   }
 }
