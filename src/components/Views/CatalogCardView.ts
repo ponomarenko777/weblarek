@@ -1,40 +1,43 @@
 import { BaseCardView, CardViewData } from "./BaseCardView";
 import { categoryMap } from "../../utils/constants";
-import { resolveImagePath } from "../../utils/utils";
 import { events } from "../base/Events";
 
 export class CatalogCardView extends BaseCardView {
-  private imageEl: HTMLImageElement;
   private categoryEl: HTMLElement;
+  private id: string | null = null;
 
-  constructor(private data: CardViewData) {
+  constructor() {
     super("card-catalog");
 
-    this.imageEl = this.element.querySelector(".card__image")!;
     this.categoryEl = this.element.querySelector(".card__category")!;
 
-    this.render();
     this.attachEvents();
   }
 
-  render() {
-    this.setTitle(this.data.title);
-    this.setPrice(this.data.price);
+  render(data: CardViewData): HTMLElement {
+    this.id = data.id;
 
-    this.imageEl.src = resolveImagePath(this.data.image);
-    this.imageEl.alt = this.data.title;
+    this.setTitle(data.title);
+    this.setPrice(data.price);
 
-    this.setCategory(this.data.category);
+    this.setImage(data.image, data.title);
+
+    this.setCategory(data.category);
+
+    return this.element;
   }
 
-  private attachEvents() {
+  private attachEvents(): void {
     this.element.addEventListener("click", () => {
-      events.emit("card:select", { id: this.data.id });
+      if (this.id) {
+        events.emit("card:select", { id: this.id });
+      }
     });
   }
 
-  private setCategory(category: string) {
-    const entry = Object.values(categoryMap).find((c) => c.mod === category);
+  private setCategory(category: string): void {
+    const entry = categoryMap[category];
+
     this.categoryEl.textContent = entry?.label || category;
     this.categoryEl.className = `card__category card__category_${
       entry?.mod || "other"

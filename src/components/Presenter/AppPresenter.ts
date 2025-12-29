@@ -174,7 +174,9 @@ export class AppPresenter {
 
   private renderCatalog(): void {
     const cards = this.catalog.getItems().map((product) => {
-      const card = new CatalogCardView({
+      const card = new CatalogCardView();
+
+      card.render({
         id: product.id,
         title: product.title,
         price: product.price,
